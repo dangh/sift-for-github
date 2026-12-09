@@ -128,7 +128,7 @@
       el.id = 'sift-files';
       (document.head || document.documentElement).append(el);
     }
-    el.textContent = JSON.stringify(Object.entries(full).map(([path, summary]) => [summary.pathDigest, path]));
+    el.textContent = JSON.stringify(Object.entries(full).map(([path, summary]) => [summary.pathDigest, path, ...SIFT.lineCounts(summary)]));
     document.dispatchEvent(new Event('sift:files'));
   }
 
