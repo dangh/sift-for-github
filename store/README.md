@@ -13,7 +13,7 @@ Everything needed to list and publish Sift for GitHub. Images are regenerated wi
 | `screenshots/3-classic-page.png` | Screenshot | 1280x800 |
 | `screenshots/4-options.png` | Screenshot | 1280x800 |
 | `screenshots/5-line-counts-source.png` | Header +N −M on the Source tab (not uploaded) | 1764x322 |
-| `screenshots/6-line-counts-manifest.png` | Header +N −M on the Manifest tab (not uploaded) | 1714x292 |
+| `screenshots/6-line-counts-manifest.png` | Header +N −M and viewed counter on the Manifest tab (not uploaded) | 1616x286 |
 | `promo/small-tile.png` | Small promo tile | 440x280 |
 | `promo/marquee.png` | Marquee promo tile | 1400x560 |
 | `promo/social-preview.png` | GitHub repo social preview (Settings > Social preview) | 1280x640 |
