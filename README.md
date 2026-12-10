@@ -48,6 +48,9 @@ Or install a release by hand:
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and pick the unzipped folder.
 
+In Firefox (128 or later), open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and
+pick the zip. Firefox drops temporary add-ons on restart; a signed build from addons.mozilla.org stays.
+
 Then open any pull request's **Files changed** page.
 
 ## Make your own tabs
