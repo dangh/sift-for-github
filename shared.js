@@ -310,5 +310,26 @@ var SIFT = (function () {
       'li[role="treeitem"][id=' + JSON.stringify(path) + '], #file-tree-item-diff-' + digest + ' { display: none !important; }';
   }
 
-  return { DEFAULTS, compile, compileConfig, classify, load, prKey, tabList, readSaved, initialKey, hideCss };
+  // [added, deleted] from one of GitHub's diff summaries. The field names aren't documented, so
+  // take the first numeric field that names additions and the first that names deletions.
+  function lineCounts(summary) {
+    let add = null;
+    let del = null;
+    for (let [key, value] of Object.entries(summary || {})) {
+      if (typeof value !== 'number') {
+        continue;
+      }
+      if (add === null && /add/i.test(key)) {
+        add = value;
+      } else if (del === null && /(del|remov)/i.test(key)) {
+        del = value;
+      }
+    }
+    if (add === null || del === null) {
+      return [];
+    }
+    return [add, del];
+  }
+
+  return { DEFAULTS, compile, compileConfig, classify, load, prKey, tabList, readSaved, initialKey, hideCss, lineCounts };
 })();

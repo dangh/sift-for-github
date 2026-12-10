@@ -124,8 +124,11 @@ file in the background; switching tabs then makes no requests.
    (`__reactFiber$...` -> `.return` until `memoizedProps.value.getState().diffSummariesActions`
    exists).
 2. **Give GitHub only the open tab's files.** `setDiffSummaries()` with only the open tab's
-   files; the list, tree and "viewed" counter then show just those. On All nothing is swapped
-   (unless a tab was swapped in before).
+   files; the list and tree then show just those. On All nothing is swapped
+   (unless a tab was swapped in before). The "N / M viewed" counter takes M from that list but
+   N from `summariesViewedCount` (whole PR), so `page.js` recounts N from
+   `summariesViewedStatus` for the swapped-in files and writes it back with `setState()`. It
+   only does so while the status map, read over the full list, gives GitHub's own count.
 3. **Ask the loader for the whole tab.** `progressiveDiffsActions.loadManyPriority(digests)`
    jumps GitHub's queue and fetches all the given files **in one request**. That request
    carries every path in its URL (encoded twice), so batches are capped at 100 files **and**

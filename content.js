@@ -183,6 +183,92 @@
     return summaryCache.get(first);
   }
 
+  // Lines added/deleted per file digest, from GitHub's diff summaries.
+  let lines = new Map();
+
+  // GitHub's own "+N -M" total for the PR. Found once by its numbers, then shows the open tab's.
+  let statScanAt = 0;
+
+  function statElements(totalAdd, totalDel) {
+    let add = document.querySelector('[data-sift-stat="add"]');
+    let del = document.querySelector('[data-sift-stat="del"]');
+    if (add && del) {
+      return [add, del];
+    }
+    if (Date.now() - statScanAt < 2000) {
+      return null;
+    }
+    statScanAt = Date.now();
+    let num = (el) => Number(el.textContent.replace(/[^\d]/g, ''));
+    let leaves = [];
+    for (let el of document.querySelectorAll('span, strong, div')) {
+      if (!el.children.length && /^\s*[+\-\u2212][\d,]+\s*$/.test(el.textContent) && !el.closest('table, [role="tree"], #sift-bar')) {
+        leaves.push(el);
+      }
+    }
+    for (let a of leaves) {
+      if (!a.textContent.trim().startsWith('+') || num(a) !== totalAdd) {
+        continue;
+      }
+      let d = leaves.find((x) => x !== a && !x.textContent.trim().startsWith('+') && num(x) === totalDel && x.parentElement?.parentElement === a.parentElement?.parentElement);
+      if (d) {
+        a.dataset.siftStat = 'add';
+        a.dataset.siftOrig = a.textContent;
+        d.dataset.siftStat = 'del';
+        d.dataset.siftOrig = d.textContent;
+        return [a, d];
+      }
+    }
+    return null;
+  }
+
+  // GitHub keeps the PR header across its in-page tabs (Conversation, Commits, ...), so put the
+  // whole-PR numbers back when leaving Files changed.
+  function restoreStat() {
+    statScanAt = 0;
+    for (let el of document.querySelectorAll('[data-sift-stat]')) {
+      el.textContent = el.dataset.siftOrig;
+      el.removeAttribute('title');
+      delete el.dataset.siftStat;
+      delete el.dataset.siftOrig;
+    }
+  }
+
+  function updateStat(files, bucketByDiffId) {
+    let total = [0, 0];
+    let tab = [0, 0];
+    for (let file of files) {
+      let counts = lines.get(file.digest);
+      if (!counts) {
+        return;
+      }
+      total[0] += counts[0];
+      total[1] += counts[1];
+      if (active === 'all' || bucketByDiffId.get('diff-' + file.digest).has(Number(active))) {
+        tab[0] += counts[0];
+        tab[1] += counts[1];
+      }
+    }
+    let els = statElements(total[0], total[1]);
+    if (!els) {
+      return;
+    }
+    let texts = [els[0].dataset.siftOrig, els[1].dataset.siftOrig];
+    if (active !== 'all') {
+      texts = ['+' + tab[0].toLocaleString('en-US'), '\u2212' + tab[1].toLocaleString('en-US')];
+    }
+    els.forEach(function (el, i) {
+      if (el.textContent !== texts[i]) {
+        el.textContent = texts[i];
+      }
+      if (active === 'all') {
+        el.removeAttribute('title');
+      } else {
+        el.title = 'Open tab only. Whole PR: ' + els[0].dataset.siftOrig.trim() + ' ' + els[1].dataset.siftOrig.trim();
+      }
+    });
+  }
+
   // page.js's copy of the file list in GitHub's store: always the PR on screen.
   let storeList = { text: null, map: null };
 
@@ -194,6 +280,11 @@
         let list = JSON.parse(text);
         if (Array.isArray(list) && list.length > 0) {
           map = new Map(list);
+          for (let [digest, , add, del] of list) {
+            if (add !== undefined) {
+              lines.set(digest, [add, del]);
+            }
+          }
         }
       } catch (e) {
         // not written yet
@@ -221,6 +312,12 @@
           let list = route?.diffSummaries;
           if (Array.isArray(list) && list.length > 0) {
             entry = { number: route.pullRequest?.number, map: new Map(list.map((s) => [s.pathDigest, s.path])) };
+            for (let s of list) {
+              let counts = SIFT.lineCounts(s);
+              if (counts.length) {
+                lines.set(s.pathDigest, counts);
+              }
+            }
           }
         } catch (e) {
           // not the script we want
@@ -268,6 +365,7 @@
       bar?.remove();
       document.getElementById('sift-filter')?.remove();
       delete document.documentElement.dataset.siftActive;
+      restoreStat();
       return;
     }
 
@@ -325,6 +423,9 @@
       if (counts[active] === 0) {
         active = 'all';
       }
+    }
+    if (summary) {
+      updateStat(files, bucketByDiffId);
     }
     // page.js watches this to hand GitHub only the open tab's files.
     if (document.documentElement.dataset.siftActive !== active) {

@@ -128,8 +128,44 @@
       el.id = 'sift-files';
       (document.head || document.documentElement).append(el);
     }
-    el.textContent = JSON.stringify(Object.entries(full).map(([path, summary]) => [summary.pathDigest, path]));
+    el.textContent = JSON.stringify(Object.entries(full).map(([path, summary]) => [summary.pathDigest, path, ...SIFT.lineCounts(summary)]));
     document.dispatchEvent(new Event('sift:files'));
+  }
+
+  // GitHub's "N / M viewed" takes M from the swapped-in list but N from summariesViewedCount,
+  // which counts the whole PR (26 / 14 on a 14-file tab). summariesViewedStatus holds each
+  // file's viewed state, so N is recounted for the files GitHub has. The values' shape isn't
+  // documented, so the count is only rewritten while reading the map back over the full list
+  // gives GitHub's own whole-PR number.
+  let viewedWritten = null;
+
+  function countViewed(status, summaries) {
+    let n = 0;
+    for (let summary of summaries) {
+      let v = status[summary.path] ?? status[summary.pathDigest];
+      if (v === true || v === 'VIEWED' || v?.viewed === true || v?.markedAsViewed === true) {
+        n++;
+      }
+    }
+    return n;
+  }
+
+  function syncViewed() {
+    let state = store?.getState();
+    let count = state?.summariesViewedCount;
+    let status = state?.summariesViewedStatus;
+    if (typeof count !== 'number' || !status || !full || typeof store.setState !== 'function') {
+      return;
+    }
+    let all = countViewed(status, Object.values(full));
+    if (count !== viewedWritten && count !== all) {
+      return;
+    }
+    let want = shown ? countViewed(status, Object.values(shown)) : all;
+    if (count !== want) {
+      viewedWritten = want;
+      store.setState({ summariesViewedCount: want });
+    }
   }
 
   function track(found) {
@@ -137,7 +173,14 @@
     full = { ...found.getState().diffSummaries };
     shown = null;
     appliedKey = null;
+    viewedWritten = null;
     publish();
+    // Its own listener, so it also runs when the one below returns early.
+    found.subscribe(function () {
+      if (store === found) {
+        syncViewed();
+      }
+    });
     found.subscribe(function (state) {
       if (store !== found || state.diffSummaries === shown) {
         return;
