@@ -553,32 +553,31 @@
   }
 
   function findNewToolbar() {
-    let commits = [...document.querySelectorAll('button')].find((b) => /\bAll commits\b/i.test(b.textContent));
-    let toolbar = commits?.closest('section');
-    if (toolbar) {
-      return { toolbar, anchor: commits };
-    }
     let viewed = [...document.querySelectorAll('span, div')].find((el) => !el.children.length && /^\d+\s*\/\s*\d+\s+viewed$/.test(el.textContent.trim()));
-    toolbar = viewed?.closest('section');
+    let toolbar = viewed?.closest('section');
     if (toolbar) {
-      return { toolbar, anchor: toolbar.firstElementChild };
+      return { toolbar, anchor: viewed };
     }
     let review = [...document.querySelectorAll('button')].find((b) => /Submit review/.test(b.textContent));
     toolbar = review?.closest('section');
     if (toolbar) {
-      return { toolbar, anchor: toolbar.firstElementChild };
+      return { toolbar, anchor: review };
+    }
+    let commits = [...document.querySelectorAll('button')].find((b) => /\bAll commits\b/i.test(b.textContent));
+    toolbar = commits?.closest('section');
+    if (toolbar) {
+      return { toolbar, anchor: toolbar.lastElementChild };
     }
     return null;
   }
 
-  // Prefer the sticky toolbar row: on the new page next to "All commits",
+  // Prefer the sticky toolbar row: on the new page left of the viewed counter (and Submit review),
   // on the classic page at the end of the row with "Changes from all commits".
   // Fall back to just above the first diff on pages without that toolbar.
   function placeBar(bar, firstDiff) {
     let row = classicRow();
     if (row) {
       bar.classList.add('sift-inline');
-      bar.classList.remove('sift-left');
       // Last item of the row, pushed to the right by the bar's auto margin.
       if (bar.parentElement !== row || row.lastElementChild !== bar) {
         row.append(bar);
@@ -592,14 +591,15 @@
         anchor = anchor.parentElement;
       }
       if (anchor) {
-        bar.classList.add('sift-inline', 'sift-left');
-        if (bar.parentElement !== anchor || anchor.lastElementChild !== bar) {
-          anchor.append(bar);
+        bar.classList.add('sift-inline');
+        // First child of the right-hand group, i.e. just left of the viewed counter.
+        if (bar.parentElement !== anchor || anchor.firstElementChild !== bar) {
+          anchor.insertBefore(bar, anchor.firstElementChild);
         }
         return;
       }
     }
-    bar.classList.remove('sift-inline', 'sift-left');
+    bar.classList.remove('sift-inline');
     // On the classic page the diff sits in a copilot-diff-entry that gets hidden with it.
     let before = firstDiff?.closest('copilot-diff-entry') || firstDiff;
     if (before && bar.nextElementSibling !== before) {
