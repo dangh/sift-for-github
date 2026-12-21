@@ -148,4 +148,40 @@ document.getElementById('reset').addEventListener('click', async function () {
   flash('Reset');
 });
 
+let jsonEl = document.getElementById('json');
+
+document.getElementById('export').addEventListener('click', async function () {
+  let text = JSON.stringify(read(), null, 2);
+  jsonEl.value = text;
+  try {
+    await navigator.clipboard.writeText(text);
+    flash('Copied JSON');
+  } catch (e) {
+    jsonEl.select();
+    flash('JSON ready below');
+  }
+});
+
+document.getElementById('import').addEventListener('click', async function () {
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonEl.value);
+  } catch (e) {
+    flash('Invalid JSON');
+    return;
+  }
+  if (!parsed || !Array.isArray(parsed.tabs)) {
+    flash('Invalid config: missing tabs');
+    return;
+  }
+  let config = {
+    hideEmptyTabs: SIFT.DEFAULTS.hideEmptyTabs,
+    ...parsed,
+    experiments: { ...SIFT.DEFAULTS.experiments, ...parsed.experiments }
+  };
+  await chrome.storage.sync.set({ config });
+  show(config);
+  flash('Imported & Saved');
+});
+
 SIFT.load().then(show);
