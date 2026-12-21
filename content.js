@@ -3,8 +3,8 @@
   let compiled = SIFT.compileConfig(config);
   let active = 'all';
   let activeFor = null;
-  // True until the full file list is known, if the PR opened on the default tab.
-  let onDefault = false;
+  // True until the full file list is checked, on PR load or when the file list changes.
+  let checkEmpty = false;
   let ready = false;
   let timer = null;
   // Kept even while GitHub has thrown it out of the page, so it can be put back as is.
@@ -365,6 +365,9 @@
       bar?.remove();
       document.getElementById('sift-filter')?.remove();
       delete document.documentElement.dataset.siftActive;
+      for (let el of document.querySelectorAll('[data-sift-hidden]')) {
+        delete el.dataset.siftHidden;
+      }
       restoreStat();
       return;
     }
@@ -385,7 +388,7 @@
     if (activeFor !== pr) {
       activeFor = pr;
       active = SIFT.initialKey(config, pr);
-      onDefault = !SIFT.readSaved(pr);
+      checkEmpty = true;
     }
     if (!tabs.some((t) => t.key === active)) {
       active = 'all';
@@ -416,11 +419,11 @@
         counts[String(index)] += 1;
       }
     }
-    // A PR opened on the default tab shows All when that tab has none of its files. Only the full
-    // list can tell; rendered diffs may be just the open tab's.
-    if (summary && onDefault) {
-      onDefault = false;
-      if (counts[active] === 0) {
+    // Show All when the open tab has none of the PR's files (e.g. after switching commits).
+    // Only the full list can tell; rendered diffs may be just the open tab's.
+    if (summary && checkEmpty) {
+      checkEmpty = false;
+      if (active !== 'all' && counts[active] === 0) {
         active = 'all';
       }
     }
@@ -428,7 +431,7 @@
       updateStat(files, bucketByDiffId);
     }
     // page.js watches this to hand GitHub only the open tab's files.
-    if (document.documentElement.dataset.siftActive !== active) {
+    if (summary && document.documentElement.dataset.siftActive !== active) {
       document.documentElement.dataset.siftActive = active;
     }
     let hide = new Set();
@@ -549,7 +552,26 @@
     }
   }
 
-  // Prefer the sticky toolbar row: on the new page left of the viewed counter and Submit review,
+  function findNewToolbar() {
+    let viewed = [...document.querySelectorAll('span, div')].find((el) => !el.children.length && /^\d+\s*\/\s*\d+\s+viewed$/.test(el.textContent.trim()));
+    let toolbar = viewed?.closest('section');
+    if (toolbar) {
+      return { toolbar, anchor: viewed };
+    }
+    let review = [...document.querySelectorAll('button')].find((b) => /Submit review/.test(b.textContent));
+    toolbar = review?.closest('section');
+    if (toolbar) {
+      return { toolbar, anchor: review };
+    }
+    let commits = [...document.querySelectorAll('button')].find((b) => /\bAll commits\b/i.test(b.textContent));
+    toolbar = commits?.closest('section');
+    if (toolbar) {
+      return { toolbar, anchor: toolbar.lastElementChild };
+    }
+    return null;
+  }
+
+  // Prefer the sticky toolbar row: on the new page left of the viewed counter (and Submit review),
   // on the classic page at the end of the row with "Changes from all commits".
   // Fall back to just above the first diff on pages without that toolbar.
   function placeBar(bar, firstDiff) {
@@ -562,25 +584,29 @@
       }
       return;
     }
-    let review = [...document.querySelectorAll('button')].find((b) => /Submit review/.test(b.textContent));
-    let toolbar = review?.closest('section');
-    let anchor = review;
-    while (toolbar && anchor && anchor.parentElement !== toolbar) {
-      anchor = anchor.parentElement;
-    }
-    if (toolbar && anchor) {
-      bar.classList.add('sift-inline');
-      // First child of the right-hand group, i.e. just left of the viewed counter.
-      if (bar.parentElement !== anchor || anchor.firstElementChild !== bar) {
-        anchor.insertBefore(bar, anchor.firstElementChild);
+    let found = findNewToolbar();
+    if (found) {
+      let { toolbar, anchor } = found;
+      while (anchor && anchor.parentElement !== toolbar) {
+        anchor = anchor.parentElement;
       }
-      return;
+      if (anchor) {
+        bar.classList.add('sift-inline');
+        // First child of the right-hand group, i.e. just left of the viewed counter.
+        if (bar.parentElement !== anchor || anchor.firstElementChild !== bar) {
+          anchor.insertBefore(bar, anchor.firstElementChild);
+        }
+        return;
+      }
     }
     bar.classList.remove('sift-inline');
     // On the classic page the diff sits in a copilot-diff-entry that gets hidden with it.
     let before = firstDiff?.closest('copilot-diff-entry') || firstDiff;
     if (before && bar.nextElementSibling !== before) {
       before.parentElement.insertBefore(bar, before);
+    } else if (!before && !bar.isConnected) {
+      let fallback = document.querySelector('[data-testid="virtualized-diffs-list"], main');
+      fallback?.prepend(bar);
     }
   }
 
@@ -607,7 +633,10 @@
     schedule();
   }).observe(document.body, { childList: true, subtree: true });
   // page.js has a new file list (a new PR, or new commits).
-  document.addEventListener('sift:files', schedule);
+  document.addEventListener('sift:files', function () {
+    checkEmpty = true;
+    schedule();
+  });
 
   chrome.storage.onChanged.addListener(async function (changes) {
     if (changes.config) {
