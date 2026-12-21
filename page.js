@@ -185,10 +185,13 @@
       if (store !== found || state.diffSummaries === shown) {
         return;
       }
-      if (shown && sameKeys(state.diffSummaries, shown)) {
-        // GitHub updated files it was handed (e.g. one marked viewed); keep those versions.
+      if (sameKeys(state.diffSummaries, shown || full)) {
+        // GitHub updated files it was handed (e.g. one marked viewed), or loaded diff contents
+        // while on All; keep those versions without resetting the file list.
         Object.assign(full, state.diffSummaries);
-        shown = state.diffSummaries;
+        if (shown) {
+          shown = state.diffSummaries;
+        }
         return;
       }
       // GitHub loaded a new file list (e.g. new commits pushed); it becomes the full list.
@@ -382,7 +385,7 @@
       }
     }
     lookForStore();
-    if (tabChanged) {
+    if (tabChanged && document.documentElement.dataset.siftActive) {
       apply();
     }
   }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-sift-active'] });
